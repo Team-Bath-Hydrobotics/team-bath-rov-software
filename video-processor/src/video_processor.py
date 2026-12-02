@@ -7,7 +7,12 @@ import time
 from back_pressure_queue import BackpressureQueue
 from filters.basic_filters import Filter
 from mpegts.mpegts_server import MPEGTSServer
-from rtsp.rtsp_client import DEFAULT_RTSP_PORT, DEFAULT_TRANSPORT, RTSPClient
+from rtsp.rtsp_client import (
+    DEFAULT_RTSP_PORT,
+    DEFAULT_STALL_TIMEOUT_MS,
+    DEFAULT_TRANSPORT,
+    RTSPClient,
+)
 
 from common.metrics.metrics_monitor import MetricsMonitor
 from common.network.network_type import NetworkEnum
@@ -196,6 +201,7 @@ class VideoProcessor:
 
 
 def parse_config_args(arg):
+    """Returns the video, network and client resilience sections of the config."""
     if arg.config:
         import json
 
@@ -203,11 +209,17 @@ def parse_config_args(arg):
             config = json.load(f)
         video_config = config.get("video_config", {})
         network_config = config.get("network", {})
+        # client_resilience is a top-level section; older configs nested it
+        # under network, so fall back to that.
+        resilience_config = config.get(
+            "client_resilience", network_config.get("client_resilience", {})
+        )
     else:
         print("No configuration file provided, using default settings.")
         video_config = {}
         network_config = {}
-    return video_config, network_config
+        resilience_config = {}
+    return video_config, network_config, resilience_config
 
 
 def parse_video_feeds(video_config):
@@ -251,19 +263,22 @@ def parse_filter_args(feed_config):
     return filter
 
 
-def parse_client_resilience_args(network_config):
-    resilience_config = network_config.get("client_resilience", {})
+def parse_client_resilience_args(resilience_config):
     base_delay_ms = resilience_config.get("base_delay_ms", 500)
     max_delay_ms = resilience_config.get("max_delay_ms", 30000)
     max_consecutive_failures = resilience_config.get("max_consecutive_failures", 10)
     extended_cooldown_ms = resilience_config.get("extended_cooldown_ms", 60000)
     max_frame_errors = resilience_config.get("max_frame_errors", 100)
+    stall_timeout_ms = resilience_config.get(
+        "stall_timeout_ms", DEFAULT_STALL_TIMEOUT_MS
+    )
     return {
         "base_delay_ms": base_delay_ms,
         "max_delay_ms": max_delay_ms,
         "max_consecutive_failures": max_consecutive_failures,
         "extended_cooldown_ms": extended_cooldown_ms,
         "max_frame_errors": max_frame_errors,
+        "stall_timeout_ms": stall_timeout_ms,
     }
 
 
@@ -278,9 +293,9 @@ def main():
 
     # Start monitoring
     metrics_monitor.start()
-    video_config, network_config = parse_config_args(args)
+    video_config, network_config, resilience_config = parse_config_args(args)
     video_feeds = parse_video_feeds(video_config)
-    client_resilience_config = parse_client_resilience_args(network_config)
+    client_resilience_config = parse_client_resilience_args(resilience_config)
 
     video_processor = VideoProcessor(
         video_feeds, network_config, client_resilience_config
