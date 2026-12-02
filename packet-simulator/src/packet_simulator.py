@@ -1,12 +1,16 @@
 import argparse
-import os
+import sys
 import threading
 import time
 
 from simulators.float_telemetry_simulator import FloatTelemetrySimulator
 from simulators.rov_telemetry_simulator import ROVTelemetrySimulator
+from simulators.rtsp_video_simulator import (
+    DEFAULT_CAMERAS,
+    DEFAULT_RTSP_PORT,
+    RTSPVideoSimulator,
+)
 from simulators.std_out_simulator import StdoutSimulator
-from simulators.video_simulator import VideoSimulator
 
 from common.network.network_type import NetworkEnum
 
@@ -15,26 +19,24 @@ class PacketSimulator:
     def __init__(
         self,
         target_ip="127.0.0.1",
-        video_generation_data=(None, None),
-        base_video_port=52523,
+        video_cameras=None,
+        rtsp_port=DEFAULT_RTSP_PORT,
         output_network_type="None",
+        video_overlay=True,
     ):
-        """Initialize the Packet Simulator"""
+        """Initialize the Packet Simulator.
+
+        ``video_cameras`` maps camera name (the RTSP mount, e.g. "usb_0") to
+        its settings. An empty dict turns the video simulator off.
+        """
         self.target_ip = target_ip
         self.running = False
-        self.video_files = (
-            video_generation_data[0] if video_generation_data[0] is not None else []
-        )
-        self.video_feeds = (
-            video_generation_data[1] if video_generation_data[1] is not None else []
-        )
-        self.base_video_port = base_video_port
+        self.video_cameras = video_cameras if video_cameras is not None else {}
+        self.rtsp_port = rtsp_port
         self.output_network_type = output_network_type
 
         if self.output_network_type != NetworkEnum.NONE:
             SystemError(f"Unsupported output network type: {self.output_network_type}")
-
-        print(video_generation_data)
         # Create and set threading events for each simulator
         self.float_running = threading.Event()
         self.rov_running = threading.Event()
@@ -65,12 +67,15 @@ class PacketSimulator:
         self.float_simulator = FloatTelemetrySimulator(
             self.float_ports, self.float_running, self.output_network_type, frequency=20
         )
-        self.video_simulator = VideoSimulator(
-            base_video_port,
-            self.video_running,
-            self.output_network_type,
-            self.video_feeds,
-            self.video_files,
+        self.video_simulator = (
+            RTSPVideoSimulator(
+                self.video_cameras,
+                self.rtsp_port,
+                self.video_running,
+                overlay=video_overlay,
+            )
+            if self.video_cameras
+            else None
         )
         self.rov_simulator = ROVTelemetrySimulator(
             self.rov_ports,
@@ -107,9 +112,17 @@ class PacketSimulator:
             thread.daemon = True
             thread.start()
 
-        # Start video simulator directly (it manages its own threads)
-        print("Starting video simulator...")
-        self.video_simulator.start()
+        # Start the RTSP video server (it runs its own thread)
+        if self.video_simulator is not None:
+            print("Starting RTSP video simulator...")
+            try:
+                self.video_simulator.start()
+            except RuntimeError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                print("Continuing without video.", file=sys.stderr)
+                self.video_simulator = None
+        else:
+            print("No cameras configured; video simulator is off.")
 
         print("All simulator threads started!")
         print(f"Telemetry data: port {self.ports['data']}")
@@ -117,16 +130,15 @@ class PacketSimulator:
         print(f"Stdout data: port {self.ports['stdout']}")
         print(f"Controller input: port {self.ports['control']}")
 
-        for i, feed in enumerate(self.video_feeds):
-            port = self.video_simulator.base_video_port + i
-            video_source = self.video_files.get(i, "generated pattern")
-            print(
-                f"Video feed {i}: port {port} "
-                f"({feed['width']}x{feed['height']} @ {feed['fps']}fps, {feed['format']}) "
-                f"- Source: {video_source}"
-            )
-
-        print("\nSimulator ready! Video feeds are waiting for connections...")
+        if self.video_simulator is not None:
+            for name, url in self.video_simulator.urls().items():
+                cfg = self.video_simulator.cameras[name]
+                print(
+                    f"Video {name}: {url} "
+                    f"({cfg['width']}x{cfg['height']} @ {cfg['framerate']}fps, "
+                    "generated pattern)"
+                )
+            print("\nSimulator ready! Video streams are waiting for RTSP clients...")
         print(
             "Start the video processor to connect to the feeds and the telemetry processor to connect to the telemetry ports."
         )
@@ -134,16 +146,10 @@ class PacketSimulator:
         try:
             while True:
                 time.sleep(1)
-                # Check if video threads are still alive
-                if hasattr(self.video_simulator, "threads"):
-                    alive_count = sum(
-                        1 for t in self.video_simulator.threads if t.is_alive()
-                    )
-                    total_threads = len(self.video_simulator.threads)
-                    if alive_count != total_threads:
-                        print(
-                            f"Warning: {total_threads - alive_count} video feed threads have stopped!"
-                        )
+                # Check the video server thread is still alive
+                if self.video_simulator is not None and self.video_simulator.thread:
+                    if not self.video_simulator.thread.is_alive():
+                        print("Warning: RTSP video simulator thread has stopped!")
                 if hasattr(self.rov_simulator, "thread"):
                     if not self.rov_simulator.thread.is_alive():
                         print("Warning: ROV telemetry simulator thread has stopped!")
@@ -164,7 +170,8 @@ class PacketSimulator:
             self.video_running.clear()
             self.stdout_running.clear()
 
-            self.video_simulator.stop()
+            if self.video_simulator is not None:
+                self.video_simulator.stop()
 
             time.sleep(2)
             print("Simulator stopped.")
@@ -186,56 +193,26 @@ def parse_config_args(arg):
 
 
 def parse_video_args(video_config):
-    feeds = video_config.get(
-        "feeds", [{"width": 1920, "height": 1080, "fps": 30, "format": "stereo"}]
-    )
-    video_file_dir = video_config.get("input_file_dir", "")
-    video_file_paths = {}
-    print(f"Video file directory: {video_file_dir}")
-    if not os.path.exists(video_file_dir):
+    """Camera settings, RTSP port and overlay flag from the video config.
+
+    Shaped like the Pi's cameras.json: ``cameras`` maps camera name (the RTSP
+    mount) to width/height/framerate, and ``streaming.port`` is the RTSP port.
+    """
+    cameras = video_config.get("cameras", DEFAULT_CAMERAS)
+    port = video_config.get("streaming", {}).get("port", DEFAULT_RTSP_PORT)
+    overlay = video_config.get("overlay", True)
+    if "feeds" in video_config or "input_file_dir" in video_config:
         print(
-            f"Warning: Video file directory not found running with auto generated data: {video_file_dir}"
+            "Warning: video_config.feeds and input_file_dir are from the old "
+            "MPEG-TS simulator and are ignored; use video_config.cameras."
         )
-        return video_file_paths, feeds
-
-    allowed_video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mkv",
-        ".avi",
-        ".m4v",
-        ".webm",
-        ".ts",
-        ".mpeg",
-        ".mpg",
-    }
-
-    files = sorted(os.listdir(video_file_dir), key=str.lower)
-    feed_idx = 0
-    for file in files:
-        if file.startswith("."):
-            continue
-
-        filepath = os.path.join(video_file_dir, file)
-        if not os.path.isfile(filepath):
-            continue
-
-        _, ext = os.path.splitext(file)
-        if ext.lower() not in allowed_video_extensions:
-            continue
-
-        video_file_paths[feed_idx] = filepath
-        print(f"Found video file for feed {feed_idx}: {filepath}")
-        feed_idx += 1
-
-    return (video_file_paths, feeds)
+    return cameras, port, overlay
 
 
 def parse_network_args(network_config):
-    base_video_port = network_config.get("base_video_port", 52523)
     host_ip = network_config.get("host_ip", "127.0.0.1")
     output_network_type = network_config.get("output_network_type", "udp")
-    return base_video_port, host_ip, output_network_type
+    return host_ip, output_network_type
 
 
 def main():
@@ -244,14 +221,15 @@ def main():
 
     args = parser.parse_args()
     video_config, network_config = parse_config_args(args)
-    video_generation_data = parse_video_args(video_config)
-    base_video_port, host_ip, output_network_type = parse_network_args(network_config)
+    cameras, rtsp_port, overlay = parse_video_args(video_config)
+    host_ip, output_network_type = parse_network_args(network_config)
 
     simulator = PacketSimulator(
         target_ip=host_ip,
-        video_generation_data=video_generation_data,
-        base_video_port=base_video_port,
+        video_cameras=cameras,
+        rtsp_port=rtsp_port,
         output_network_type=output_network_type,
+        video_overlay=overlay,
     )
     simulator.start()
 
