@@ -16,3 +16,4 @@ machine-learning/crab_detection/error.log
 /mqtt/keystore.jks
 /mqtt/mkcert-rootCA.pem
 /logs/
+/Hurricane/data
