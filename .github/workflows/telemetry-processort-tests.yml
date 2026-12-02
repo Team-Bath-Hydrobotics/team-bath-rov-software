@@ -1,0 +1,31 @@
+name: Telemetry Processor Tests
+
+on:
+  push: null
+  pull_request: null
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: pip install poetry
+
+      - name: Install dependencies
+        working-directory: telemetry-processor
+        run: poetry install --no-interaction --no-ansi --no-root
+
+      - name: Run tests
+        working-directory: telemetry-processor
+        env:
+          PYTHONPATH: src
+        run: poetry run pytest tests/ -q
