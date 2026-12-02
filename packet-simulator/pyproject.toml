@@ -19,6 +19,7 @@ dependencies = [
     "ffmpeg-python>=0.2.0,<0.3",
     "black>=25.11.0,<26",
     "common",
+    "pygobject>=3.50 ; sys_platform != 'win32'",
 ]
 
 [dependency-groups]

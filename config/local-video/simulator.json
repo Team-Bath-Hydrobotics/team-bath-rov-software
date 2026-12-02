@@ -1,23 +1,31 @@
 {
   "video_config": {
-    "feeds": [
-      {
+    "cameras": {
+      "csi_0": {
+        "type": "csi",
         "width": 640,
         "height": 480,
-        "fps": 30,
-        "format": "mono"
+        "framerate": 30
       },
-      {
+      "usb_0": {
+        "type": "usb",
         "width": 640,
         "height": 480,
-        "fps": 30,
-        "format": "mono"
+        "framerate": 30
+      },
+      "usb_1": {
+        "type": "usb",
+        "width": 640,
+        "height": 480,
+        "framerate": 30
       }
-    ],
-    "input_file_dir": ""
+    },
+    "streaming": {
+      "port": 8554
+    },
+    "overlay": true
   },
   "network": {
-    "base_video_port": 6000,
     "host_ip": "127.0.0.1",
     "output_network_type": "tcp"
   }
