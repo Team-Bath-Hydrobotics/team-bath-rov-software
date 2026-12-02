@@ -1,8 +1,6 @@
 ## A package for defining common cross project utilities
 ### What does it include
-- MQTT utils
 - Metrics utils
-- Schemas
 - Network utils
 ### How to use and install the package
 Within the root of. project that requires the package run poetry add ../common
