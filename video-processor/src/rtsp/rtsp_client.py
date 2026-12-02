@@ -15,6 +15,10 @@ from mpegts.mpegts_base import MPEGTSBase
 DEFAULT_RTSP_PORT = 8554
 DEFAULT_TRANSPORT = "udp"
 DEFAULT_STALL_TIMEOUT_MS = 5000
+# The watchdog is a backstop for ffmpeg's own -timeout, so it waits a little
+# longer; otherwise it kills ffmpeg just before ffmpeg reports why it failed.
+WATCHDOG_GRACE_MS = 2000
+STDERR_JOIN_TIMEOUT_S = 1.0
 BYTES_PER_PIXEL = 3  # ffmpeg always outputs bgr24
 STDERR_LINES_KEPT = 20
 
@@ -64,6 +68,7 @@ class RTSPClient(MPEGTSBase):
         self.recent_stderr = collections.deque(maxlen=STDERR_LINES_KEPT)
         self._stop_event = threading.Event()
         self._receive_thread: Optional[threading.Thread] = None
+        self._stderr_thread: Optional[threading.Thread] = None
 
     @property
     def url(self) -> str:
@@ -150,12 +155,13 @@ class RTSPClient(MPEGTSBase):
             self.decoder_ffmpeg_alive = True
             process = self.decoder_ffmpeg_process
 
-        threading.Thread(
+        self._stderr_thread = threading.Thread(
             target=self._read_stderr,
             args=(process,),
             name=f"rtsp-stderr-{self.stream_id}",
             daemon=True,
-        ).start()
+        )
+        self._stderr_thread.start()
         return process
 
     def stop_decoder_ffmpeg(self):
@@ -180,6 +186,14 @@ class RTSPClient(MPEGTSBase):
                     process.wait(timeout=2.0)
         except Exception as e:
             print(f"Stream {self.stream_id}: error stopping ffmpeg: {e}")
+        # Let the stderr reader log ffmpeg's last words (often the reason it
+        # failed) before its pipe is closed under it.
+        stderr_thread, self._stderr_thread = self._stderr_thread, None
+        if (
+            stderr_thread is not None
+            and stderr_thread is not threading.current_thread()
+        ):
+            stderr_thread.join(timeout=STDERR_JOIN_TIMEOUT_S)
         for pipe in (process.stdout, process.stderr):
             try:
                 if pipe:
@@ -199,13 +213,13 @@ class RTSPClient(MPEGTSBase):
             pass  # pipe closed by stop_decoder_ffmpeg
 
     def _watchdog(self, process, session_done: threading.Event, poll_s: float = 0.5):
-        """Kill ffmpeg if no frame arrives for ``stall_timeout_ms``.
+        """Kill ffmpeg if no frame arrives for ``stall_timeout_ms`` plus a grace period.
 
         ffmpeg's own ``-timeout`` should end a dead stream, but a stream that
         connects and then sends nothing usable would otherwise block the
         decode loop forever.
         """
-        stall_s = self.stall_timeout_ms / 1000.0
+        stall_s = (self.stall_timeout_ms + WATCHDOG_GRACE_MS) / 1000.0
         while not session_done.wait(poll_s):
             if time.monotonic() - self.last_frame_time > stall_s:
                 print(

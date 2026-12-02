@@ -114,10 +114,14 @@ class RecordingThread:
     def __init__(self, target=None, args=(), name=None, daemon=None):
         self.target, self.args, self.name, self.daemon = target, args, name, daemon
         self.started = False
+        self.joined_with = None
         RecordingThread.created.append(self)
 
     def start(self):
         self.started = True
+
+    def join(self, timeout=None):
+        self.joined_with = timeout
 
 
 class ImmediateThread(RecordingThread):
@@ -389,6 +393,25 @@ class TestStopDecoder:
         client.stop_decoder_ffmpeg()
         assert client.decoder_ffmpeg_process is None
 
+    def test_waits_for_the_stderr_reader_before_closing_its_pipe(self):
+        # Otherwise ffmpeg's final error message (why it failed) is lost.
+        client = make_client()
+        process = FakeProcess(exited=True)
+        order = []
+        process.stderr.close = lambda: order.append("close stderr")
+
+        class Reader:
+            def join(self, timeout=None):
+                order.append(("join", timeout))
+
+        client.decoder_ffmpeg_process = process
+        client._stderr_thread = Reader()
+
+        client.stop_decoder_ffmpeg()
+
+        assert order == [("join", 1.0), "close stderr"]
+        assert client._stderr_thread is None
+
 
 class TestStderrReader:
     def test_keeps_ffmpeg_error_lines(self):
@@ -561,7 +584,8 @@ class TestFrameMetadata:
 # ----------------------------------------------------------------------
 class TestWatchdog:
     def test_kills_ffmpeg_when_frames_stop(self, monkeypatch):
-        now = iter([10.0, 12.0, 16.0])
+        # Limit is stall_timeout_ms (5s) plus a 2s grace period: 7s.
+        now = iter([10.0, 14.0, 17.0, 17.5])
         monkeypatch.setattr(rc.time, "monotonic", lambda: next(now))
         client = make_client(resilience_config={"stall_timeout_ms": 5000})
         client.last_frame_time = 10.0
@@ -570,6 +594,18 @@ class TestWatchdog:
         client._watchdog(process, ScriptedEvent(waits=10), poll_s=0)
 
         assert process.calls == ["kill"]
+
+    def test_gives_ffmpeg_time_to_report_its_own_timeout(self, monkeypatch):
+        # At 6s ffmpeg's own 5s timeout should already have ended it; the
+        # watchdog must not race it and hide ffmpeg's error message.
+        monkeypatch.setattr(rc.time, "monotonic", lambda: 16.0)
+        client = make_client(resilience_config={"stall_timeout_ms": 5000})
+        client.last_frame_time = 10.0
+        process = FakeProcess()
+
+        client._watchdog(process, ScriptedEvent(waits=3), poll_s=0)
+
+        assert process.calls == []
 
     def test_leaves_a_healthy_stream_alone(self, monkeypatch):
         monkeypatch.setattr(rc.time, "monotonic", lambda: 11.0)
