@@ -6,15 +6,16 @@ import time
 
 from back_pressure_queue import BackpressureQueue
 from filters.basic_filters import Filter
-from mpegts.mpegts_client import MPEGTSClient
 from mpegts.mpegts_server import MPEGTSServer
+from rtsp.rtsp_client import DEFAULT_RTSP_PORT, DEFAULT_TRANSPORT, RTSPClient
 
 from common.metrics.metrics_monitor import MetricsMonitor
 from common.network.network_type import NetworkEnum
 
 
 class VideoProcessor:
-    """Video Processor to coordinate MPEGTS receiving and sending along with preprocessing"""
+    """Receives camera feeds over RTSP, preprocesses them, and re-encodes them
+    as MPEG-TS for the UI"""
 
     def __init__(self, video_feeds, network_config, client_resilience_config):
         if video_feeds[0] is None or len(video_feeds[0]) == 0:
@@ -28,13 +29,12 @@ class VideoProcessor:
         (
             self.host_ip,
             self.target_ip,
-            self.input_base_video_port,
             self.output_base_video_port,
-            self.input_network_type,
             self.output_network_type,
             self.ws_relay_enabled,
             self.ws_relay_base_port,
         ) = parse_network_args(network_config)
+        self.rtsp_port, self.rtsp_transport = parse_rtsp_args(network_config)
 
         self.running = False
 
@@ -46,7 +46,7 @@ class VideoProcessor:
 
     def start(self):
         """Start video processor"""
-        print("Starting Video Processor with MPEGTS...")
+        print("Starting Video Processor with RTSP input...")
 
         # Wait for simulator to be fully ready
         print("Waiting for simulator to initialize...")
@@ -85,6 +85,13 @@ class VideoProcessor:
             print(f"Setting up feed ID {feed_id}...")
             input_feed_settings = input_cfg.get("feed_settings", input_cfg)
             output_feed_settings = output_cfg.get("feed_settings", output_cfg)
+            stream_path = input_feed_settings.get("stream_path")
+            if not stream_path:
+                print(
+                    f"Error: input feed ID {feed_id} has no feed_settings.stream_path "
+                    "(the RTSP mount, e.g. 'usb_0'), skipping."
+                )
+                continue
             backpressure_queue_settings = input_cfg.get(
                 "backpressure_queue_settings", {}
             )
@@ -101,20 +108,19 @@ class VideoProcessor:
             )
             self.frame_queues[feed_id] = frame_queue
 
-            # Calculate ports for this feed
-            input_port = self.input_base_video_port + idx
+            # All feeds share one RTSP server; each has its own UDP output port
             output_port = self.output_base_video_port + idx
 
-            filter
-            # Create MPEGTS client (receives from simulator)
-            client = MPEGTSClient(
+            # Create RTSP client (receives from the camera server or simulator)
+            client = RTSPClient(
                 host_ip=self.host_ip,
                 stream_id=feed_id,
-                port=input_port,
+                stream_path=stream_path,
+                port=self.rtsp_port,
+                transport=self.rtsp_transport,
                 input_config=input_feed_settings,
                 output_config=output_feed_settings,
                 frame_queue=frame_queue,
-                network_type=NetworkEnum(self.input_network_type),
                 resilience_config=self.client_resilience_config,
                 filter=parse_filter_args(input_cfg),
             )
@@ -211,11 +217,10 @@ def parse_video_feeds(video_config):
 
 
 def parse_network_args(network_config):
-    input_base_video_port = network_config.get("input_base_video_port", 6000)
     host_ip = network_config.get("host_ip", "127.0.0.1")
     target_ip = network_config.get("target_ip", "127.0.0.1")
-    output_video_base_port = network_config.get("output_base_video_port", 8554)
-    input_network_type = network_config.get("input_network_type", "")
+    # Not 8554: that is the RTSP port on the Pi and the simulator.
+    output_video_base_port = network_config.get("output_base_video_port", 9000)
     output_network_type = network_config.get("output_network_type", "")
     ws_relay_config = network_config.get("websocket_relay", {})
     ws_relay_enabled = ws_relay_config.get("enabled", False)
@@ -223,13 +228,19 @@ def parse_network_args(network_config):
     return (
         host_ip,
         target_ip,
-        input_base_video_port,
         output_video_base_port,
-        input_network_type,
         output_network_type,
         ws_relay_enabled,
         ws_relay_base_port,
     )
+
+
+def parse_rtsp_args(network_config):
+    """RTSP server port and transport ("udp" = RTP over UDP)."""
+    rtsp_config = network_config.get("rtsp", {})
+    port = rtsp_config.get("port", DEFAULT_RTSP_PORT)
+    transport = rtsp_config.get("transport", DEFAULT_TRANSPORT)
+    return port, transport
 
 
 def parse_filter_args(feed_config):
