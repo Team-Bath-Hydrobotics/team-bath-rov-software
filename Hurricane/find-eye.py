@@ -18,9 +18,10 @@ OUTPUT_DIR = os.path.join(SCRIPT_DIR, "data")
 EYE_PIXEL_IMAGE = os.path.join(OUTPUT_DIR, "eye_pixel.png")    # black + one white pixel
 MARKED_IMAGE = os.path.join(OUTPUT_DIR, "eye_marked.png")      # greyscale + red square
 
-LIGHT_SIGMA = 1         # light blur, just removes noise (pixels)
-WIDE_SIGMA = 8          # wide blur, roughly the size of the area around the eye (pixels)
-CLOUD_FRACTION = 0.8    # only look where the wide blur is at least 80% of its brightest
+# Tuned with compare-eyes.py on hurricane_eye_pairs (hit rate 78.7% -> 85.6%)
+LIGHT_SIGMA = 0         # light blur (pixels)
+WIDE_SIGMA = 9          # wide blur, roughly the size of the area around the eye (pixels)
+CLOUD_FRACTION = 0.86   # only look where the wide blur is at least 86% of its brightest
 RED_DOT_RADIUS = 3      # red square is (2 * radius + 1) pixels wide
 
 
