@@ -38,6 +38,7 @@ Write-Host "Installing prerequisites..."
 Install-WingetPackage "Git.Git"
 Install-WingetPackage "Docker.DockerDesktop"
 Install-WingetPackage "Python.Python.3.11"
+Install-WingetPackage "Astral.uv"
 Install-WingetPackage "OpenJS.NodeJS.LTS"
 Install-WingetPackage "Gyan.FFmpeg"
 Install-WingetPackage "FiloSottile.mkcert"
@@ -60,6 +61,14 @@ if (-not (Test-Path $uiRoot)) {
     throw "Secondary UI repository was not found at $uiRoot. Clone it beside team-bath-rov-software first."
 }
 
+$uiEnvFile = Join-Path $uiRoot ".env"
+$uiEnvLines = if (Test-Path $uiEnvFile) { Get-Content $uiEnvFile } else { @() }
+$uiEnvLines = @($uiEnvLines | Where-Object { $_ -notmatch '^\s*VITE_MQTT_(HOST|PORT|URL)\s*=' })
+$uiEnvLines += "VITE_MQTT_URL=wss://localhost:8884/mqtt"
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllLines($uiEnvFile, [string[]]$uiEnvLines, $utf8NoBom)
+Write-Host "Configured MQTT WebSocket settings in $uiEnvFile."
+
 Push-Location $uiRoot
 try {
     npm install
@@ -67,23 +76,14 @@ try {
     Pop-Location
 }
 
-& py -3.11 -m pip install --user pipx
-& py -3.11 -m pipx ensurepath
-
-$userScripts = Join-Path $env:USERPROFILE "AppData\Roaming\Python\Python311\Scripts"
-$env:Path = "$userScripts;$env:Path"
-
-if (Get-Command poetry -ErrorAction SilentlyContinue) {
-    Write-Host "Poetry is already installed; skipping."
-} else {
-    & py -3.11 -m pipx install poetry
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+    throw "uv was installed but is not available in this PowerShell session. Open a new PowerShell window and rerun this script."
 }
 
 foreach ($service in @("telemetry-processor", "video-processor", "packet-simulator")) {
     Push-Location (Join-Path $repoRoot $service)
     try {
-        poetry env use $pythonPath
-        poetry install --no-interaction
+        uv sync --python $pythonPath
     } finally {
         Pop-Location
     }
@@ -131,7 +131,6 @@ if (-not (Test-Path $passwordFile)) {
         throw "Passwords did not match or were empty."
     }
 
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($passwordFile, "HIVEMQ_KEYSTORE_PASSWORD=$passwordText`n", $utf8NoBom)
 } else {
     Write-Host "mqtt/PASSWORD already exists; leaving it unchanged."

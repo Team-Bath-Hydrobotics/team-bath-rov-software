@@ -17,3 +17,7 @@ machine-learning/crab_detection/error.log
 /mqtt/mkcert-rootCA.pem
 /logs/
 /Hurricane/data
+/mqtt/.coverage
+/scripts/.coverage
+/telemetry-processor/tests/.coverage
+/telemetry-processor/.coverage
