@@ -1,3 +1,4 @@
+# MQTT topic conventions.
 topics:
   video:
     frame: "hydrobotics/video/<rov_id>/frame"

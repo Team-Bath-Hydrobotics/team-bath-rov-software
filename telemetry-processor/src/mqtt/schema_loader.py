@@ -1,3 +1,4 @@
+# Schema loading for local MQTT messages.
 import fnmatch
 import json
 from pathlib import Path
