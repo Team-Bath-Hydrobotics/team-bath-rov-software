@@ -127,6 +127,12 @@ class RTSPClient(MPEGTSBase):
             "-an",
             "-vf",
             f"scale={self.input_width}:{self.input_height}",
+            # Pass each decoded frame through once. For rawvideo ffmpeg
+            # defaults to constant frame rate, which duplicates and drops
+            # frames to fit the stream's jittery timestamps; the duplicates
+            # overflow the frame queue and get dropped there.
+            "-fps_mode",
+            "passthrough",
             "-f",
             "rawvideo",
             "-pix_fmt",

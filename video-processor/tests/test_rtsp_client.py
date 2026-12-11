@@ -294,6 +294,15 @@ class TestFfmpegCommand:
         assert self.option(cmd, "-pix_fmt") == "bgr24"
         assert cmd[-1] == "pipe:1"
 
+    def test_passes_frames_through_without_frame_rate_conversion(self):
+        # Without this, ffmpeg's default constant-frame-rate output duplicates
+        # frames to fill timestamp gaps, and the queue drops them (about 150
+        # every 5 seconds).
+        cmd = make_client().build_ffmpeg_command()
+        assert self.option(cmd, "-fps_mode") == "passthrough"
+        # An output option: it must come after the input and before the format.
+        assert cmd.index("-i") < cmd.index("-fps_mode") < cmd.index("-f")
+
     def test_never_reads_stdin(self):
         assert "-nostdin" in make_client().build_ffmpeg_command()
 
