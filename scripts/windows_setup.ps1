@@ -80,7 +80,7 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     throw "uv was installed but is not available in this PowerShell session. Open a new PowerShell window and rerun this script."
 }
 
-foreach ($service in @("telemetry-processor", "video-processor", "packet-simulator")) {
+foreach ($service in @("telemetry-processor", "video-processor", "packet-simulator", "input-processor")) {
     Push-Location (Join-Path $repoRoot $service)
     try {
         uv sync --python $pythonPath
