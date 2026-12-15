@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Controller Input Message",
+  "description": "What the pilot's controller reads, sent by the web app while armed. Unprocessed: no deadzone, no rounding. Unknown extra fields are allowed on purpose, so that adding one to the web app doesn't stop the ROV responding.",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "timestamp": { "type": "number" },
+    "seq": { "type": "integer", "minimum": 0 },
+    "session_id": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "enum": ["gamepad", "fake"] },
+    "axes": {
+      "type": "array",
+      "items": { "type": "number", "minimum": -1, "maximum": 1 },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "buttons": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+      "minItems": 17,
+      "maxItems": 17
+    }
+  },
+  "required": ["timestamp", "seq", "session_id", "source", "axes", "buttons"]
+}

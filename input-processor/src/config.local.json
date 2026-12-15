@@ -1,0 +1,13 @@
+{
+  "mqtt": {
+    "broker_host": "localhost",
+    "broker_port": 8883,
+    "use_tls": true,
+    "tls_ca_certs": "../mqtt/mkcert-rootCA.pem"
+  },
+  "pi": {
+    "host": "127.0.0.1",
+    "port": 5005
+  },
+  "allow_test_input": true
+}
