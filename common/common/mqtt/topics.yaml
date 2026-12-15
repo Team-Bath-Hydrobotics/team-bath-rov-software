@@ -5,6 +5,7 @@ topics:
   rov:
     telemetry: "hydrobotics/rov/<rov_id>/telemetry"
     command: "hydrobotics/rov/<rov_id>/command"
+    controller_input: "rov/controller/input"
 
   float:
     telemetry: "hydrobotics/float/<float_id>/telemetry"
