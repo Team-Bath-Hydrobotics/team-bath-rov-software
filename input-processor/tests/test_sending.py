@@ -7,6 +7,7 @@ import threading
 import time
 
 import input_processor
+import output
 import pytest
 from conftest import FakePi, controller_input, wait_until
 from converting import NEUTRAL_VALUES, to_pi_values
@@ -103,8 +104,9 @@ def test_state_changes_are_shown(clocked_rig, capsys):
     rig.sender.tick()
     rig.sender._clock.advance(0.5)
     rig.sender.tick()
+    output.flush()
     lines = capsys.readouterr().out.splitlines()
-    assert [line.split("  ", 1)[1] for line in lines] == [
+    assert [line.split("  ", 1)[1] for line in lines if "TO PI" not in line] == [
         "No Controller Input yet: sending neutral",
         "Driving: session k3f9a2",
         "Stopped: no input accepted for 0.5 s, sending neutral",
@@ -279,6 +281,7 @@ def test_an_error_in_the_loop_sends_neutral_and_exits_non_zero(
     assert result["code"] != 0
     assert packets[-1] == as_sent(NEUTRAL_VALUES)
     assert as_sent(FORWARD_VALUES) in packets
+    output.flush()
     assert "something broke" in capsys.readouterr().out
 
 

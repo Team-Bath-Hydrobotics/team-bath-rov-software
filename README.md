@@ -10,6 +10,7 @@ The pilot-facing UI lives in a separate repo: [`team-bath-rov-secondary-ui`](htt
 |---|---|
 | `common/` | Shared Python utilities and schemas |
 | `docs-site/` | MkDocs documentation site |
+| `input-processor/` | Sends the web app's controller input to the Pi (see its [README](input-processor/README.md)) |
 | `machine-learning/` | ML models (crab detection, etc.) |
 | `packet-simulator/` | Simulates ROV telemetry packets for testing |
 | `photogrammetry-backend/` | FastAPI service for 3D coral reconstruction |
@@ -119,6 +120,10 @@ cd ../packet-simulator
 uv venv --python 3.11
 uv sync
 
+cd ../input-processor
+uv venv --python 3.11
+uv sync
+
 cd ..
 ```
 
@@ -147,6 +152,8 @@ python scripts/run-all.py --exclude telemetry-processor
 ```
 
 Omit `--exclude telemetry-processor` to include telemetry and its Docker broker.
+The Docker broker also starts for `input-processor`, so it starts unless both are
+left out (`--exclude` takes one service: use `--run` to pick the others).
 Local video configs are used by default. Pass `--no-local-video` to use the
 original video configs in each service directory.
 
@@ -179,7 +186,8 @@ generated private key material.
 python3 scripts/run-all.py
 ```
 
-The launcher starts MQTT, the three Python services, and the UI. Logs are
+The launcher starts MQTT, the four Python services (including the Input
+Processor, which sends the pilot's controls to the ROV), and the UI. Logs are
 written to `logs/`. Press `Ctrl+C` to shut everything down.
 
 Useful options:
@@ -189,7 +197,11 @@ python3 scripts/run-all.py --help
 python3 scripts/run-all.py --verbose
 python3 scripts/run-all.py --run telemetry-processor
 python3 scripts/run-all.py --exclude packet-simulator
+python3 scripts/run-all.py --exclude input-processor
 ```
+
+The Input Processor's log, `logs/input-processor.log`, has its state changes and
+every packet it sends; `--verbose` shows them in the terminal too.
 
 ### 7. Run services manually
 
@@ -215,6 +227,11 @@ uv run python src/video_processor.py --config processor_config.json
 ```bash
 cd packet-simulator
 uv run python src/packet_simulator.py --config src/video_config.json
+```
+
+```bash
+cd input-processor
+uv run python src/input_processor.py --config src/config.json
 ```
 
 ```bash

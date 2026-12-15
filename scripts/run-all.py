@@ -27,6 +27,7 @@ def pump(name, process, log_path):
 COMMANDS = {}
 COMMANDS["video-processor"]     = ["uv", "run", "python", "src/video_processor.py", "--config", "processor_config.json"]
 COMMANDS["telemetry-processor"] = ["uv", "run", "python", "src/telemetry_processor.py", "--config", "src/config.json"]
+COMMANDS["input-processor"]     = ["uv", "run", "python", "src/input_processor.py", "--config", "src/config.json"]
 COMMANDS["packet-simulator"]    = ["uv", "run", "python", "src/packet_simulator.py", "--config", "src/video_config.json"]
 
 DOCKER_RUN_COMMAND = ["docker", "compose", "up", "-d", "--wait"]
@@ -58,7 +59,7 @@ parser = argparse.ArgumentParser(description="Start the services required to dev
 parser.add_argument(
     "--run", "-r",
     type=str,
-    help="Select a service to start, such as telemetry-processor or video-processor. Defaults to all services.",
+    help="Select a service to start, such as telemetry-processor, video-processor or input-processor. Defaults to all services.",
     default="all",
 )
 parser.add_argument(
@@ -99,12 +100,16 @@ if args.exclude != None:
         print(" 1. telemetry-processor")
         print(" 2. video-processor")
         print(" 3. packet-simulator")
+        print(" 4. input-processor")
         sys.exit(1)
     else:
         COMMANDS.pop(args.exclude)
 
 
-if "telemetry-processor" in COMMANDS:
+# Both services use the MQTT broker.
+USES_BROKER = ("telemetry-processor", "input-processor")
+
+if any(name in COMMANDS for name in USES_BROKER):
     with open(LOGS_DIR  / "docker.log", "w") as docker_log:
         process = subprocess.Popen( DOCKER_RUN_COMMAND, cwd = ROOT / "mqtt", stdout = subprocess.PIPE, stderr = subprocess.STDOUT, text = True)
         for line in process.stdout:
@@ -179,7 +184,7 @@ except KeyboardInterrupt:
     print("CTRL-C")
     print("Shutting down...") 
 
-    if "telemetry-processor" in COMMANDS:
+    if any(name in COMMANDS for name in USES_BROKER):
         process = subprocess.run(DOCKER_SHUTDOWN_COMMAND, cwd=ROOT/"mqtt", capture_output=True, text=True)
         print("Docker Compose shutdown command completed")
 

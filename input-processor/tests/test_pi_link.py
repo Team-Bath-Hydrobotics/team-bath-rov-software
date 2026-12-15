@@ -10,6 +10,7 @@ import time
 import types
 
 import input_processor
+import output
 import pi_link
 import pytest
 from conftest import FakePi, wait_until
@@ -222,6 +223,7 @@ def test_run_exits_with_the_message_if_the_port_is_taken(free_port, capsys):
         started = time.monotonic()
         assert run(settings) == 1
     assert time.monotonic() - started < 2
+    output.flush()
     out = capsys.readouterr().out
     assert f"Can't listen for the Pi on 127.0.0.1:{free_port}" in out
     assert "already taken" in out

@@ -89,7 +89,7 @@ echo "Configured MQTT WebSocket settings in $UI_ENV_FILE."
 
 npm --prefix "$UI_ROOT" install
 
-for service in telemetry-processor video-processor packet-simulator; do
+for service in telemetry-processor video-processor packet-simulator input-processor; do
     cd "$REPO_ROOT/$service"
     uv sync --python "$PYTHON_BIN"
 done

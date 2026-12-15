@@ -104,3 +104,13 @@ def free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+@pytest.fixture(autouse=True)
+def _nothing_left_to_print():
+    """Output is printed on its own thread: finish a test's lines before the next
+    test starts, so they can't turn up in its captured output."""
+    import output
+
+    yield
+    output.flush()

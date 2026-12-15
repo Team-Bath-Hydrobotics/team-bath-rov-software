@@ -98,10 +98,12 @@ class Sender:
         logs: tuple = (),
         clock=time.monotonic,
         sleep=time.sleep,
+        status: output.StatusLine | None = None,
     ):
         self._gate = gate
         self._pi = pi
         self._logs = logs  # IgnoredLogs, flushed so waiting counts get logged
+        self._status = status
         self._clock = clock
         self._sleep = sleep
         self._session = _NOT_YET
@@ -137,6 +139,14 @@ class Sender:
             self._neutral_shown = reading is None
         for log in self._logs:
             log.flush()
+        if self._status is not None:
+            self._status.tick()
+
+    def state(self) -> str:
+        """What the status line says it is doing."""
+        if self._session is _NOT_YET or self._session is None:
+            return "sending neutral"
+        return f"driving, session {output.shown(self._session)}"
 
     def _show_state(self, reading):
         session = None if reading is None else reading.session_id
@@ -173,17 +183,25 @@ def run(settings: Settings, stop: threading.Event | None = None) -> int:
         output.state_change, once="", many="{count} times in {seconds:.0f} s: "
     )
     gate = InputGate(settings.allow_test_input, ignored)
+    received = output.StatusLine(
+        broker=lambda: "connected" if subscriber.connected else "not connected",
+        pi=lambda: "connected" if pi.connected else "not connected",
+        state=lambda: sender.state(),
+    )
     subscriber = MQTTSubscriber(
         broker_host=settings.broker_host,
         broker_port=settings.broker_port,
         client_id=f"input-processor-{uuid.uuid4().hex[:8]}",
         topics=[TOPIC],
-        on_message=gate.offer,
+        on_message=lambda topic, message: (
+            received.count(),
+            gate.offer(topic, message),
+        ),
         on_connect=lambda: output.state_change("Broker connected"),
         on_disconnect=lambda reason: output.state_change(
             f"Broker disconnected ({reason}), retrying"
         ),
-        on_rejected=gate.rejected,
+        on_rejected=lambda *args: (received.count(), gate.rejected(*args)),
         use_tls=settings.use_tls,
         tls_ca_certs=settings.tls_ca_certs if settings.use_tls else None,
         log=subscriber_log.add,
@@ -194,6 +212,7 @@ def run(settings: Settings, stop: threading.Event | None = None) -> int:
         log=output.state_change,
         on_fatal=stop.set,  # the port was taken after starting: nothing more to do
     )
+    sender = Sender(gate, pi, logs=(ignored, subscriber_log), status=received)
     try:
         pi.start()
     except OSError as error:
@@ -208,7 +227,7 @@ def run(settings: Settings, stop: threading.Event | None = None) -> int:
     subscriber.start()
     code, why = 0, "asked to stop"
     try:
-        Sender(gate, pi, logs=(ignored, subscriber_log)).run(stop)
+        sender.run(stop)
         if pi.failure is not None:
             code, why = 1, f"can't listen for the Pi: {pi.failure}"
     except KeyboardInterrupt as stopped:
@@ -250,8 +269,12 @@ def main() -> int:
         settings = load_settings(args.config)
     except (OSError, ValueError) as error:
         output.state_change(f"Can't read the settings in {args.config}: {error}")
+        output.close()
         return 1
-    return run(settings)
+    try:
+        return run(settings)
+    finally:
+        output.close()  # prints what is waiting, for at most 1 s
 
 
 if __name__ == "__main__":
