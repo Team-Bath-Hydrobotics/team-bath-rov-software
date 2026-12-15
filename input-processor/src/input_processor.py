@@ -188,7 +188,12 @@ def run(settings: Settings, stop: threading.Event | None = None) -> int:
         tls_ca_certs=settings.tls_ca_certs if settings.use_tls else None,
         log=subscriber_log.add,
     )
-    pi = PiLink(settings.pi_host, settings.pi_port, log=output.state_change)
+    pi = PiLink(
+        settings.pi_host,
+        settings.pi_port,
+        log=output.state_change,
+        on_fatal=stop.set,  # the port was taken after starting: nothing more to do
+    )
     try:
         pi.start()
     except OSError as error:
@@ -204,6 +209,8 @@ def run(settings: Settings, stop: threading.Event | None = None) -> int:
     code, why = 0, "asked to stop"
     try:
         Sender(gate, pi, logs=(ignored, subscriber_log)).run(stop)
+        if pi.failure is not None:
+            code, why = 1, f"can't listen for the Pi: {pi.failure}"
     except KeyboardInterrupt as stopped:
         why = getattr(stopped, "why", "Ctrl+C")
     except BaseException:
