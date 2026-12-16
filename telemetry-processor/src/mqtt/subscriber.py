@@ -1,3 +1,4 @@
+# MQTT client wrapper.
 import json
 
 import jsonschema
