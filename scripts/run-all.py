@@ -2,6 +2,7 @@ import subprocess
 import sys
 import time
 import os
+import shutil
 import argparse
 import threading
 from pathlib import Path
@@ -33,10 +34,12 @@ COMMANDS["packet-simulator"]    = ["uv", "run", "python", "src/packet_simulator.
 DOCKER_RUN_COMMAND = ["docker", "compose", "up", "-d", "--wait"]
 DOCKER_SHUTDOWN_COMMAND = ["docker", "compose", "down"]
 
-# On Windows, npm is exposed as a ``npm.cmd`` command shim.  ``Popen`` starts
-# processes directly (rather than through a shell), so asking for bare ``npm``
-# can fail with WinError 2 even when npm works in PowerShell.
-WEB_RUN_COMMAND = ["npm.cmd" if os.name == "nt" else "npm", "run", "dev"]
+# ``Popen`` starts processes directly (rather than through a shell), so bare
+# ``npm`` can fail with WinError 2 on Windows even when npm works in PowerShell.
+# Depending on how Node.js was installed, Windows has ``npm.cmd`` or ``npm.exe``;
+# ``shutil.which`` finds whichever is on PATH. None if npm isn't installed.
+NPM = shutil.which("npm")
+WEB_RUN_COMMAND = [NPM, "run", "dev"]
 
 # None routes subprocess output to the terminal.
 PROCESS_STDOUT = None
@@ -123,7 +126,14 @@ if any(name in COMMANDS for name in USES_BROKER):
 # TODO: Replace the startup delay with a broker readiness check.
 time.sleep(2)
 
-env = {**os.environ, "PYTHONUNBUFFERED": "1"} # Disable output buffering in Python child processes.
+env = {
+    **os.environ,
+    "PYTHONUNBUFFERED": "1",  # Disable output buffering in Python child processes.
+    # Python child processes write UTF-8, which is how their output is read back.
+    # Otherwise Windows uses the system code page, and non-English Windows error
+    # messages turn into replacement characters in the logs.
+    "PYTHONIOENCODING": "utf-8",
+}
 
 # Main loop
 for name, command in COMMANDS.items():
@@ -162,7 +172,13 @@ for name, command in COMMANDS.items():
     
 
 web_cwd = None 
-if args.web is not None:
+# Starting the web app can't fail once the services are running: that would end
+# this script and leave them running with nothing to stop them.
+if args.web is not None and NPM is None:
+    print("npm isn't on PATH, so the web app isn't started. Install Node.js, or start it yourself.")
+elif args.web is not None and not Path(args.web).is_dir():
+    print(f"{args.web} isn't a folder, so the web app isn't started. Use --web to give the secondary UI's folder.")
+elif args.web is not None:
     with open(LOGS_DIR / "web.log", "w") as web_log:
         web_cwd = args.web
         print(web_cwd)
