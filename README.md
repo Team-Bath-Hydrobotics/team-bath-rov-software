@@ -35,9 +35,9 @@ From the software repository, run:
 ./scripts/mac_setup.sh
 ```
 
-This installs Homebrew packages, Python 3.11, Poetry, Node.js, FFmpeg, Docker
-Desktop, and `mkcert`. It installs the three Python services and creates the
-MQTT TLS keystore after prompting for its password.
+This installs Homebrew packages, Python 3.11, uv, Node.js, FFmpeg, GStreamer,
+Docker Desktop, and `mkcert`. It installs the three Python services and creates
+the MQTT TLS keystore after prompting for its password.
 
 ### Automated setup: Windows
 
@@ -68,6 +68,13 @@ virtualization to be enabled. The script attempts to start Docker and waits for
 it to become ready; if that fails, complete Docker Desktop's setup and rerun
 the script.
 
+The simulated camera feeds use GStreamer, which runs in **Ubuntu on WSL** on
+Windows. If WSL with Ubuntu is installed, the script turns on WSL's mirrored
+networking and installs GStreamer and the packet simulator in WSL. If it isn't,
+the script prints how to install it (`wsl --install -d Ubuntu` in an
+administrator PowerShell, then reboot) and everything else still works. See the
+[packet simulator README](packet-simulator/README.md#running-on-windows-wsl).
+
 ## Manual setup guide
 
 Use these steps if you prefer not to use an automated script or need to recover
@@ -89,6 +96,11 @@ UI at `../team-bath-rov-secondary-ui` by default.
 Install Python 3.11+, uv, Node.js/npm, FFmpeg, Docker Desktop, `mkcert`,
 and Git for Windows. Git for Windows includes Git Bash, which is needed for the
 MQTT keystore script.
+
+For the simulated camera feeds, also install GStreamer with its RTSP server:
+`bash scripts/gstreamer_setup.sh` on Ubuntu/Debian (including Ubuntu in WSL on
+Windows), or `brew install gstreamer gobject-introspection cairo pkgconf` on
+macOS. See the [packet simulator README](packet-simulator/README.md).
 
 Verify the tools:
 
@@ -137,10 +149,10 @@ cd ../team-bath-rov-software
 Start Docker Desktop, then create the local password file:
 ## Running
 
-For two lightweight simulated camera feeds on your laptop, see the
+For three lightweight simulated camera feeds on your laptop, see the
 [local video preset](config/local-video/README.md). It provides matching simulator
-and processor configurations with generated 640×480 video at 30 fps and small
-frame queues. From the repository root, start it with the secondary UI using:
+and processor configurations with generated 640×480 video at 30 fps, streamed
+over RTSP like the ROV's cameras, and small frame queues. From the repository root, start it with the secondary UI using:
 
 ```bash
 python scripts/run-all.py --exclude telemetry-processor

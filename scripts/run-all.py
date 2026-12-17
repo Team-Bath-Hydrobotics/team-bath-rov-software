@@ -3,8 +3,9 @@ import sys
 import time
 import os
 import argparse
+import shlex
 import threading
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 # Repository root and log directory
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,6 +37,33 @@ DOCKER_SHUTDOWN_COMMAND = ["docker", "compose", "down"]
 # processes directly (rather than through a shell), so asking for bare ``npm``
 # can fail with WinError 2 even when npm works in PowerShell.
 WEB_RUN_COMMAND = ["npm.cmd" if os.name == "nt" else "npm", "run", "dev"]
+
+# The video simulator needs GStreamer, which runs in WSL on Windows. Its WSL
+# virtualenv lives beside the Windows one, so the two don't overwrite each other.
+WSL_VENV = ".venv-wsl"
+
+
+def wsl_path(path: Path) -> str:
+    """Translate a Windows path (C:\\x\\y) to its WSL mount (/mnt/c/x/y)."""
+    windows_path = PureWindowsPath(path)
+    drive = windows_path.drive.rstrip(":").lower()
+    return "/mnt/" + drive + "/" + "/".join(windows_path.parts[1:])
+
+
+def wsl_simulator_command(config_path: str) -> list:
+    """Run the packet simulator inside WSL with its own virtualenv."""
+    inner = " ".join(
+        [
+            f"UV_PROJECT_ENVIRONMENT={WSL_VENV}",
+            "PYTHONUNBUFFERED=1",
+            "exec uv run --python 3.11 python src/packet_simulator.py",
+            "--config",
+            shlex.quote(wsl_path(Path(config_path))),
+        ]
+    )
+    # A login shell, so uv (installed to ~/.local/bin) is on PATH.
+    return ["wsl.exe", "--cd", wsl_path(ROOT / "packet-simulator"), "--", "bash", "-lc", inner]
+
 
 # None routes subprocess output to the terminal.
 PROCESS_STDOUT = None
@@ -84,11 +112,22 @@ parser.add_argument(
     default=None,
     help="Exclude a service from the selected processes."
 )
+parser.add_argument(
+    "--no-wsl",
+    action="store_true",
+    help="On Windows, run the packet simulator natively instead of in WSL. Its video needs GStreamer, so without WSL it runs telemetry only.",
+)
 args = parser.parse_args()
 
 if not args.no_local_video:
     COMMANDS["video-processor"][-1] = str(ROOT / "config/local-video/processor.json")
     COMMANDS["packet-simulator"][-1] = str(ROOT / "config/local-video/simulator.json")
+
+if os.name == "nt" and not args.no_wsl:
+    simulator_config = COMMANDS["packet-simulator"][-1]
+    if not Path(simulator_config).is_absolute():
+        simulator_config = str(ROOT / "packet-simulator" / simulator_config)
+    COMMANDS["packet-simulator"] = wsl_simulator_command(simulator_config)
 
 if args.run != "all":
     COMMANDS = {k: v for k, v in COMMANDS.items() if k in args.run}

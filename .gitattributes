@@ -1,0 +1,2 @@
+# Shell scripts run in bash (macOS, Linux, WSL, Git Bash) and break with CRLF.
+*.sh text eol=lf

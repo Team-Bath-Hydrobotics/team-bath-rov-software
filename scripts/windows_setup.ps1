@@ -89,6 +89,43 @@ foreach ($service in @("telemetry-processor", "video-processor", "packet-simulat
     }
 }
 
+# The packet simulator's RTSP video uses GStreamer, which runs in WSL (Ubuntu).
+# run-all.py starts the simulator there. WSL itself needs admin rights and a
+# reboot to install, so this script only checks for it.
+$wslDistros = @()
+if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
+    $env:WSL_UTF8 = "1"
+    $wslDistros = @(wsl.exe --list --quiet 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+if ($wslDistros -notcontains "Ubuntu") {
+    Write-Warning ("WSL with Ubuntu was not found, so the simulated camera feeds will not run. " +
+        "In an administrator PowerShell run 'wsl --install -d Ubuntu', reboot, create your Linux user, " +
+        "then rerun this script. Everything else works without it.")
+} else {
+    # Mirrored networking lets the RTP video (UDP) from WSL reach Windows.
+    $wslConfig = Join-Path $env:USERPROFILE ".wslconfig"
+    if (-not (Test-Path $wslConfig)) {
+        [IO.File]::WriteAllText($wslConfig, "[wsl2]`nnetworkingMode=mirrored`n", $utf8NoBom)
+        wsl.exe --shutdown
+        Write-Host "Created $wslConfig with mirrored networking and restarted WSL."
+    } elseif (-not (Select-String -Path $wslConfig -Pattern '^\s*networkingMode\s*=\s*mirrored' -Quiet)) {
+        Write-Warning ("$wslConfig exists but doesn't set networkingMode=mirrored. Add it under [wsl2] " +
+            "and run 'wsl --shutdown', or the camera feeds from WSL may not reach Windows.")
+    }
+
+    $wslRepoRoot = (wsl.exe -d Ubuntu -e wslpath -a ($repoRoot -replace '\\', '/')).Trim()
+    Write-Host "Installing GStreamer in WSL..."
+    wsl.exe -d Ubuntu -u root -e bash "$wslRepoRoot/scripts/gstreamer_setup.sh" --packages
+    if ($LASTEXITCODE -ne 0) {
+        throw "Installing GStreamer in WSL failed."
+    }
+    # .venv-wsl keeps WSL's virtualenv separate from the Windows .venv.
+    wsl.exe -d Ubuntu --cd $wslRepoRoot -- bash -lc "UV_PROJECT_ENVIRONMENT=.venv-wsl bash scripts/gstreamer_setup.sh --python-env"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Setting up the packet simulator in WSL failed."
+    }
+}
+
 docker info *> $null
 if ($LASTEXITCODE -ne 0) {
     $dockerDesktop = Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"

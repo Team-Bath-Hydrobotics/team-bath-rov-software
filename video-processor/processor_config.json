@@ -4,13 +4,14 @@
       {
         "id": "1",
         "feed_settings": {
-          "width": 640,
-          "height": 480,
-          "fps": 60,
+          "stream_path": "csi_0",
+          "width": 2028,
+          "height": 1520,
+          "fps": 30,
           "format": "mono"
         },
         "backpressure_queue_settings": {
-          "max_queue_size": 1000,
+          "max_queue_size": 10,
           "queue_timeout_ms": 500
         },
         "filter_settings":{
@@ -20,13 +21,31 @@
       {
         "id": "2",
         "feed_settings": {
+          "stream_path": "usb_0",
           "width": 1920,
           "height": 1080,
           "fps": 30,
-          "format": "stereo"
+          "format": "mono"
         },
         "backpressure_queue_settings": {
-          "max_queue_size": 500,
+          "max_queue_size": 10,
+          "queue_timeout_ms": 500
+        },
+        "filter_settings":{
+          "filters":[]
+        }
+      },
+      {
+        "id": "3",
+        "feed_settings": {
+          "stream_path": "usb_1",
+          "width": 1920,
+          "height": 1080,
+          "fps": 30,
+          "format": "mono"
+        },
+        "backpressure_queue_settings": {
+          "max_queue_size": 10,
           "queue_timeout_ms": 500
         },
         "filter_settings":{
@@ -38,29 +57,40 @@
       {
         "id": "1",
         "feed_settings": {
-          "width": 640,
-          "height": 480,
+          "width": 2028,
+          "height": 1520,
           "fps": 30,
           "format": "mono"
         }
       },
       {
         "id": "2",
-        "feed_settings": {    
+        "feed_settings": {
           "width": 1920,
           "height": 1080,
-          "fps": 60,
-          "format": "stereo"
+          "fps": 30,
+          "format": "mono"
+        }
+      },
+      {
+        "id": "3",
+        "feed_settings": {
+          "width": 1920,
+          "height": 1080,
+          "fps": 30,
+          "format": "mono"
         }
       }
     ]
   },
   "network": {
-    "input_base_video_port": 6000,
-    "host_ip": "127.0.0.1",
+    "host_ip": "10.0.0.2",
+    "rtsp": {
+      "port": 8554,
+      "transport": "udp"
+    },
     "target_ip": "127.0.0.1",
-    "output_base_video_port": 8554,
-    "input_network_type": "tcp",
+    "output_base_video_port": 9000,
     "output_network_type": "udp",
     "websocket_relay": {
       "enabled": true,
