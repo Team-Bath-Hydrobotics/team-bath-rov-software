@@ -71,23 +71,18 @@ name = "common"
 version = "0.1.0"
 source = { directory = "../common" }
 dependencies = [
-    { name = "jsonschema" },
     { name = "paho-mqtt" },
     { name = "setuptools" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "jsonschema", specifier = ">=4.25.1,<5" },
     { name = "paho-mqtt", specifier = ">=2.1.0,<3" },
     { name = "setuptools", specifier = ">=80.9.0,<81" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "black", specifier = ">=25.11.0,<26.0.0" },
-    { name = "pytest", specifier = ">=7.4.0,<8" },
-]
+dev = [{ name = "black", specifier = ">=25.11.0,<26.0.0" }]
 
 [[package]]
 name = "dotenv"

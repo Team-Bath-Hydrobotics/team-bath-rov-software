@@ -23,7 +23,7 @@ from dotenv import load_dotenv
 from input_gate import STOP_AFTER_S, IgnoredLog, InputGate
 from pi_link import PiLink
 
-from common.mqtt.subscriber import MQTTSubscriber
+from mqtt.subscriber import MQTTSubscriber
 
 TOPIC = "rov/controller/input"
 

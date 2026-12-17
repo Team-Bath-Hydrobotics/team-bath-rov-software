@@ -17,7 +17,6 @@ dependencies = [
     "paho-mqtt>=2.0.0,<3",
     "jsonschema>=4.25.1,<5",
     "dotenv>=0.9.9,<0.10",
-    "common",
 ]
 
 [dependency-groups]
@@ -29,9 +28,6 @@ dev = [
 
 [tool.uv]
 default-groups = "all"
-
-[tool.uv.sources]
-common = { path = "../common", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.13.4,<0.14.0"]

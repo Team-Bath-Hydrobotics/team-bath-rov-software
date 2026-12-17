@@ -12,7 +12,7 @@ import sys
 import time
 
 import pytest
-from common.mqtt.subscriber import (
+from mqtt.subscriber import (
     NO_SCHEMA,
     NOT_JSON,
     RETAINED,
@@ -463,7 +463,7 @@ def test_schemas_that_fail_to_load_are_logged_through_the_callers_function(
     def unreadable(path):
         raise OSError("disk gone")
 
-    monkeypatch.setattr("common.mqtt.schema_loader._load_json", unreadable)
+    monkeypatch.setattr("mqtt.schema_loader._load_json", unreadable)
     logged = []
     capsys.readouterr()
 
@@ -475,9 +475,7 @@ def test_schemas_that_fail_to_load_are_logged_through_the_callers_function(
 
 
 def test_unloadable_schemas_are_an_error(monkeypatch):
-    monkeypatch.setattr(
-        "common.mqtt.subscriber.load_schemas", lambda *args, **kwargs: None
-    )
+    monkeypatch.setattr("mqtt.subscriber.load_schemas", lambda *args, **kwargs: None)
     with pytest.raises(ValueError):
         Harness()
 

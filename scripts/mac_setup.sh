@@ -37,7 +37,9 @@ else
 fi
 
 # uv replaces Poetry as the Python package and environment manager.
-for formula in uv python@3.11 ffmpeg mkcert node; do
+# gstreamer (with its RTSP server) runs the packet simulator's camera feeds;
+# gobject-introspection, cairo and pkgconf let uv build PyGObject for it.
+for formula in uv python@3.11 ffmpeg mkcert node gstreamer gobject-introspection cairo pkgconf; do
     if brew list --formula "$formula" >/dev/null 2>&1; then
         echo "$formula is already installed; skipping."
     else

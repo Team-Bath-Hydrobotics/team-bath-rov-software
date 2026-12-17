@@ -13,7 +13,7 @@ from input_gate import (
 )
 from paho.mqtt.client import MQTTMessage
 
-from common.mqtt.subscriber import NOT_JSON, SCHEMA_MISMATCH, MQTTSubscriber
+from mqtt.subscriber import NOT_JSON, SCHEMA_MISMATCH, MQTTSubscriber
 
 TOPIC = "rov/controller/input"
 

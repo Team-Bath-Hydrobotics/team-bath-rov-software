@@ -28,7 +28,7 @@ RECONNECT_MAX_S = 10
 # The longest stop() waits for paho's thread, which can be busy connecting.
 STOP_TIMEOUT_S = 1
 
-# Checking a long list takes about 2.5 s per megabyte, and nothing is received meanwhile.
+# Checking a long list takes about 2.5 s a megabyte, and nothing is received meanwhile.
 MAX_PAYLOAD_BYTES = 10_000
 
 MAX_DETAIL_LENGTH = 300
@@ -126,7 +126,7 @@ class MQTTSubscriber:
         return self._connected and self._receiving_thread.is_alive()
 
     def start(self):
-        """Starts receiving in the background, and keeps trying if the broker is down."""
+        """Starts receiving in the background and keeps trying if the broker is down."""
         self.client.connect_async(
             self.broker_host, self.broker_port, keepalive=KEEPALIVE_S
         )

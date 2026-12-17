@@ -1,3 +1,4 @@
+# Schema loading for local MQTT messages.
 import fnmatch
 import json
 from pathlib import Path
@@ -10,32 +11,26 @@ def _load_json(path):
         return json.load(f)
 
 
-def load_schemas(log=print):
-    """Tries to load all schemas from the schemas directory.
-
-    log(text) is called for progress and errors, in place of print().
-    """
+def load_schemas():
+    """Tries to load all schemas from the schemas directory."""
     try:
         base = Path(__file__).parent / "schemas"
-        log(f"Loading schemas from {base}")
+        print(f"Loading schemas from {base}")
         video_frame_schema = _load_json(base / "video_frame.schema.json")
         rov_telemetry_schema = _load_json(base / "rov_telemetry.schema.json")
         rov_command_schema = _load_json(base / "rov_command.schema.json")
         float_telemetry_schema = _load_json(base / "float_telemetry.schema.json")
-        controller_input_schema = _load_json(base / "controller_input.schema.json")
         status_schema = _load_json(base / "project_status.schema.json")
         return {
             "hydrobotics/video/+/frame": video_frame_schema,
             "hydrobotics/rov/+/telemetry": rov_telemetry_schema,
             "hydrobotics/rov/+/command": rov_command_schema,
             "hydrobotics/float/+/telemetry": float_telemetry_schema,
-            # Set by the web app, so it doesn't follow the hydrobotics/ pattern.
-            "rov/controller/input": controller_input_schema,
             "hydrobotics/project/video_processor/status": status_schema,
             "hydrobotics/project/pre_processor/status": status_schema,
         }
     except Exception as e:
-        log(f"Error loading schemas: {e}")
+        print(f"Error loading schemas: {e}")
         return None
 
 

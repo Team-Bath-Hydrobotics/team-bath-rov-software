@@ -10,7 +10,7 @@ import threading
 import time
 
 import pytest
-from common.mqtt.subscriber import RETAINED
+from mqtt.subscriber import RETAINED
 from paho.mqtt.client import Client
 from test_subscriber import TOPIC, Harness, controller_input
 
